@@ -49,8 +49,17 @@ SKIP_WORDS = {"skip", "next"}
 NEAR_MISS_THRESHOLD = 75  # same rule as NTR: "yess" -> "yes"
 # Respellings so TTS says names the way the family does (speech only, never for search or folder lookup)
 TTS_PRONUNCIATIONS = {
-    "pedersen": "Pee derson",
+    "pedersen": "Peederson",
 }
+# STT mishearings of the family name -> canonical spelling (folder lookup only, never spoken)
+TERM_CORRECTIONS = {
+    "peterson": "pedersen",
+    "pederson": "pedersen",
+    "peederson": "pedersen",
+}
+_TERM_RE = re.compile(
+    r"\b(" + "|".join(re.escape(k) for k in sorted(TERM_CORRECTIONS, key=len, reverse=True)) + r")\b"
+)
 
 class VisualRecallSkill(OVOSSkill):
     def __init__(self, *args, **kwargs):
@@ -179,6 +188,11 @@ class VisualRecallSkill(OVOSSkill):
             text = re.sub(rf"\b{re.escape(written)}\b", spoken, text, flags=re.IGNORECASE)
         return text
 
+    @staticmethod
+    def apply_term_corrections(text):
+        """Fix known STT mishearings. Expects lowercase text, same rule as NTR."""
+        return _TERM_RE.sub(lambda m: TERM_CORRECTIONS[m.group(1)], text)
+
     # -----------------------
     # REQUEST HANDLER for NTR
     # -----------------------
@@ -209,13 +223,14 @@ class VisualRecallSkill(OVOSSkill):
             self.speak("I didn't catch what you wanted to hear.")
             return
 
+        memory_name = self.apply_term_corrections(memory_name.lower())
         folder = self.find_matching_folder(memory_name)
         if not folder:
             self.speak(f"I couldn't find any audio for {memory_name}.")
             return
 
         self.stop_requested = False
-        self._play_audio(folder, self._flip_pronouns(memory_name))
+        self._play_audio(folder, self.say_it_right(self._flip_pronouns(memory_name)))
 
     @intent_handler("PlayVideo.intent")
     def handle_play_video_intent(self, message):
@@ -224,7 +239,9 @@ class VisualRecallSkill(OVOSSkill):
             return
 
         memory_name = message.data.get("query")
-        spoken_name = self._flip_pronouns(memory_name)
+        if memory_name:
+            memory_name = self.apply_term_corrections(memory_name.lower())
+        spoken_name = self.say_it_right(self._flip_pronouns(memory_name))
         folder = self.find_matching_folder(memory_name)
         if not folder:
             self.speak(f"I couldn't find any videos for {spoken_name}.")
@@ -381,12 +398,13 @@ class VisualRecallSkill(OVOSSkill):
             self.speak("I didn't catch the memory you're looking for.")
             return
 
+        memory_name = self.apply_term_corrections(memory_name.lower())
         folder = self.find_matching_folder(memory_name)
         if not folder:
             self.speak(f"I couldn't find any media for {memory_name}.")
             return
 
-        self._present_memory(folder, self._flip_pronouns(memory_name), filter_cover=False)
+        self._present_memory(folder, self.say_it_right(self._flip_pronouns(memory_name)), filter_cover=False)
 
     # ----------------------
     # ALL SORTS OF HELPERS
@@ -736,7 +754,7 @@ class VisualRecallSkill(OVOSSkill):
 
         # AGGRESSIVE SANITIZATION
         # Remove punctuation (commas, dots, etc.)
-        clean_name = re.sub(r'[^\w\s]', '', memory_name.lower())
+        clean_name = re.sub(r'[^\w\s]', '', self.apply_term_corrections(memory_name.lower()))
         # Replace spaces/multiple spaces with a single underscore
         target_name = re.sub(r'\s+', '_', clean_name).strip('_')
         all_folders = os.listdir(self.media_folder)
