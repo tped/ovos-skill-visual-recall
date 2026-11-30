@@ -1,5 +1,5 @@
 VERSION_MAJOR = 1
 VERSION_MINOR = 3
-VERSION_BUILD = 14
+VERSION_BUILD = 15
 VERSION_ALPHA = 1
-VERSION_TAG = "Version 1.3.14 - Cleanup!  Supported Media Update"
+VERSION_TAG = "Version 1.3.15 - SAY-IT-RIGHT here too!"

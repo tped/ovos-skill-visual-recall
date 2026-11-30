@@ -47,6 +47,10 @@ CHOICE_VIDEO = {"watch", "video", "videos", "movie", "movies", "clip", "clips", 
 SKIP_WORDS = {"skip", "next"}
 # fuzzy yes/no help when needed
 NEAR_MISS_THRESHOLD = 75  # same rule as NTR: "yess" -> "yes"
+# Respellings so TTS says names the way the family does (speech only, never for search or folder lookup)
+TTS_PRONUNCIATIONS = {
+    "pedersen": "Pee derson",
+}
 
 class VisualRecallSkill(OVOSSkill):
     def __init__(self, *args, **kwargs):
@@ -166,13 +170,22 @@ class VisualRecallSkill(OVOSSkill):
         # Cleanup whitespace
         return re.sub(r'\s+', ' ', result).strip()
 
+    @staticmethod
+    def say_it_right(text):
+        """Respell names for TTS only. Case-insensitive, whole words only."""
+        if not isinstance(text, str):
+            return text
+        for written, spoken in TTS_PRONUNCIATIONS.items():
+            text = re.sub(rf"\b{re.escape(written)}\b", spoken, text, flags=re.IGNORECASE)
+        return text
+
     # -----------------------
     # REQUEST HANDLER for NTR
     # -----------------------
     def handle_display_request(self, message: Message):
         data = message.data or {}
         media_path = data.get("media_path") or ""
-        memory_name = self._flip_pronouns(data.get("title") or "this memory")
+        memory_name = self.say_it_right(self._flip_pronouns(data.get("title") or "this memory"))
 
         if not media_path or not os.path.exists(media_path):
             self.log.error(f"visual-recall: no media found at {media_path}")
